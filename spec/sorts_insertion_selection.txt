@@ -1,0 +1,93 @@
+ArrProcs Pascal Unit Specification
+
+Purpose:
+The ArrProcs unit acts as a support library for console-based Pascal applications. It provides standardized procedures for initializing dynamic integer arrays with pseudo-random data and rendering them to standard output for inspection.
+
+Language:
+Object Pascal / Free Pascal (uses open array parameters).
+
+Key Features:
+- Open Array Support: Utilizes standard open array parameters (`array of Integer`), allowing it to operate on arrays of any size without hardcoded length constraints in the procedure signature.
+- Random Seeding: Includes a call to standard Pascal's `randomize()` to ensure different number sequences on each program execution.
+
+Exported Procedures (Interface):
+
+1. procedure printArray(var arr: array of Integer);
+   - Purpose: Renders the integer array to the console in a human-readable format.
+   - Format: `[ elem0 elem1 elem2 ... ]` (bracketed with space delimiters).
+   - Logic:
+     - Writes an opening bracket `[` to the console without a newline.
+     - Iterates from index `0` up to `length(arr) - 1`.
+     - Writes each element followed by a space.
+     - Terminates with a closing bracket `]` and a newline character (`writeln`).
+
+2. procedure randArray(var arr: array of Integer);
+   - Purpose: Populates specific indices of an array with pseudo-random integers.
+   - Logic:
+     - Calls the system `randomize()` procedure to seed the random number generator based on the current system time.
+     - Executes a fixed `for` loop from index 0 to 9.
+     - Assigns a random value between 0 and 499 (inclusive) to each index using `random(500)`.
+   - Constraints & Legacy Behaviors:
+     - Hardcoded Limit: The loop strictly iterates 10 times (0..9). If the passed array has fewer than 10 elements, this will cause a runtime range-check error. If it has more than 10, the remaining elements are left uninitialized.
+
+
+------------------------------------------------------------------------------------------------------------------------------
+
+InsSort Pascal Unit Specification
+
+Purpose:
+The InsSort unit provides a standalone implementation of the Insertion Sort algorithm. It is optimized for small datasets or partially sorted arrays where Insertion Sort's adaptive nature (`O(n)` best-case time complexity) offers performance benefits over more complex algorithms.
+
+Key Features:
+- In-Place Sorting: Modifies the original array memory directly, requiring no additional auxiliary data structures (space complexity `O(1)`).
+- 0-Indexed Compatibility: explicitly handles 0-based open arrays common in modern Pascal compilers.
+
+Exported Procedures (Interface):
+
+1. procedure insertionSort(var arr: array of integer);
+   - Purpose: Sorts a dynamic array of integers in ascending order.
+   - Algorithm: Standard Insertion Sort.
+   - Logic:
+     - Determines array bounds using `length(arr)` and assigns it to `size`.
+     - Outer Loop (`nextInd` from 1 to `size - 1`): Selects the next unsorted element as the 'key' (`temp`).
+     - Inner Loop (while): Compares the 'key' against elements in the sorted sub-list to its left.
+       - Condition: Continues while standard index bounds are met (`currInd > 0`) AND the preceding element is larger than the key (`temp < arr[currInd - 1]`).
+       - Action: Shifts larger elements one position to the right to make space.
+     - Insertion: Places the 'key' (`temp`) into its correct sorted position once the inner loop terminates.
+
+
+
+------------------------------------------------------------------------------------------------------------------------------
+
+
+
+SelSort Pascal Unit Specification
+
+Purpose:
+The SelSort unit implements the Selection Sort algorithm, structured to demonstrate modular programming in Pascal by utilizing private helper subroutines for distinct logical steps (finding minimums and swapping).
+
+Key Features:
+- Modular Architecture: separates the core sorting loop from the utility logic (swapping and searching).
+- Encapsulation: Helper procedures are defined only in the `implementation` section, keeping them hidden from external consumers of the unit.
+
+Exported Procedures (Interface):
+
+1. procedure selectionSort(var arr: array of integer);
+   - Purpose: Main public entry point to sort the array.
+   - Logic:
+     - Uses a `while` loop to iterate from the first element (`i=0`) up to the last.
+     - In every iteration, calls `indexMin` to find the smallest remaining element in the unsorted portion of the array.
+     - Calls `swapInd` to move that smallest element to the current position `i`.
+     - Increments `i` to advance the sorted portion of the array.
+
+Internal Procedures (Implementation Private):
+
+1. function indexMin(var arr: array of integer; fromIndex, size: integer): integer;
+   - Purpose: Scans a sub-segment of the array to find the index of its minimum value.
+   - Inputs: Accepts the full array by reference, the starting index for the scan, and the total array size.
+   - Returns: The integer index of the minimum value found.
+   - Logic: Assumes the first element (`fromIndex`) is the minimum, then uses a standard `for` loop to compare it against all subsequent elements, updating the `minIndex` whenever a smaller value is encountered.
+
+2. procedure swapInd(var arr: array of integer; i, mini: integer);
+   - Purpose: Standard utility to exchange two values in the array.
+   - Logic: Performs a classic three-step swap using a local `temp` integer variable.

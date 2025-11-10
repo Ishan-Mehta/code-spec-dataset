@@ -1,11 +1,160 @@
-pastebinThe X12 EDI Schema Converter is a Ballerina-based tool for transforming X12 Electronic Data Interchange (EDI) schemas defined in XML Schema Definition (XSD) format into a custom JSON-serializable EDI schema structure. This converter supports single-file processing, directory-based batch conversion, and hierarchical schema resolution (e.g., Interchange.xsd with included inner schemas). It handles segment groups, loops, fields, and composite elements while applying compatibility adjustments (e.g., naming conventions) and optional conditional field logic from external segment details. The output schema adheres to a defined edi:EdiSchema type, enabling downstream EDI parsing, validation, or serialization in legacy or modern systems.
+X12 XSD to EDI Schema Converter Specification (x12xsd.bal)
 
-Key features:
+Purpose:
+This Ballerina module is a robust tool designed to convert X12 (Electronic Data Interchange) schemas, which are defined in 
+the XML Schema Definition (XSD) format, into the edi:EdiSchema JSON-serializable format used by Ballerina's EDI tools.
+The converter handles the complex, hierarchical nature of X12 transactions (segments, loops, and composites), including 
+schema-to-schema references (via <xs:include>). It also provides optional logic to override field requirements using an external CSV file, 
+which is a common necessity for legacy X12 specifications where XSD's validation rules are insufficient.
 
-Input Formats: X12 XSD files (standalone or with includes), optionally augmented by a CSV segment details file for conditional fields.
-Output Format: JSON representation of the EDI schema, including delimiters, segment definitions, and hierarchical structures.
-Robustness: Recursive processing for nested groups/loops; error handling for invalid schemas, missing elements, or file I/O; defaults for undefined data types.
-Delimiters: Fixed defaults (segment: "~", field: "*", component: ":"), configurable via schema.
-Compatibility: Names are sanitized to Ballerina identifier rules (e.g., replace non-alphanumeric with "", prefix with "A" if starting non-letter).
+Language:
+Ballerina, utilizing ballerina/edi, ballerina/file, ballerina/io, ballerina/log, and ballerina/xml.
 
-The tool is designed for medium-complexity EDI standards like X12 4010 (e.g., 850 Purchase Order), ensuring robustness for legacy systems by preserving min/max occurrences, required flags, and data types.
+License:
+Apache License 2.0.
+
+Inputs:
+
+1. inPath (string): The path to the source XSD. This can be a single file (e.g., 850.xsd) or a directory for batch processing.
+2. outPath (string): The file or directory path for the resulting JSON output.
+3. segdetPath (string, optional): An optional path to a CSV file. This "Segment Details" file is used to provide out-of-band conditional logic, 
+    primarily to mark certain fields as not required (conditional) even if the XSD defines them as mandatory.
+4. withHeaders (boolean, for batch): A flag used by convertFromX12CollectionAndWrite to determine if the input XSDs are transaction-level (e.g., 850.xsd) 
+    or interchange-level (starting from Interchange.xsd).
+
+Outputs:
+
+1. JSON File(s): One or more .json files representing the edi:EdiSchema.
+2. EDI Schema Object (edi:EdiSchema):
+
+    - name: The sanitized root name of the X12 transaction (e.g., "X12_850").
+    - delimiters: A hardcoded record of standard X12 delimiters: {segment: "~", field: "*", component: ":"}.
+    - segments: A hierarchical array of EdiSegGroupSchema (for loops) and EdiUnitRef (for segment references) that defines the transaction structure.
+    - segmentDefinitions: A flat map containing the full definition (code, tag, fields) for every unique segment (e.g., ST, BEG, N1) found in the schema.
+
+Global Variable
+
+conditionalFeildsMap (map<string>):
+    - A global map that stores data from the optional segdetPath CSV.
+    - Logic: It is populated by loadConditionalFieldsMap. If a field (identified by a key like segmentCode + fieldCode) is in this map, 
+        the convertSegment and convertCompositeField functions will set its required status to false, overriding the XSD's minOccurs attribute.
+
+Function Descriptions: Public Entry Points
+
+These functions are the main "driver" functions callable from outside the module.
+
+A. convertFromX12XsdAndWrite(...)
+    - Purpose: Public entry point for converting a single, standalone X12 transaction XSD file.
+    - Logic:
+        1.  Calls loadConditionalFieldsMap to populate the global map.
+        2.  Reads the XSD file from inPath into an xml object using io:fileReadXml.
+        3.  Calls the core convertFromX12Xsd function to perform the conversion in memory.
+        4.  Writes the resulting edi:EdiSchema object to outPath as JSON using io:fileWriteJson.
+
+B. convertFromX12WithHeadersAndWrite(...)
+    - Purpose: Public entry point for converting a schema that *starts* with an interchange-level XSD (e.g., Interchange.xsd).
+    - Logic:
+        1.  Calls loadConditionalFieldsMap.
+        2.  Calls the core convertFromX12WithHeaders function, which knows how to find the Interchange.xsd root.
+        3.  Writes the resulting edi:EdiSchema to outPath as JSON.
+
+C. convertFromX12CollectionAndWrite(...)
+    - Purpose: Public entry point for batch-processing an entire directory of XSD files.
+    - Logic:
+        1.  Calls loadConditionalFieldsMap.
+        2.  Checks if inPath and outPath are directories.
+        3.  Reads all files from inPath using file:readDir.
+        4.  Iterates through each file:
+            - If withHeaders is true: It assumes each file is a directory containing an Interchange.xsd and calls convertFromX12WithHeaders.
+            - If withHeaders is false: It assumes each file is a standalone XSD, reads it as XML, and calls convertFromX12Xsd.
+        5.  Writes a corresponding .json file for each input file into the outPath directory.
+
+Function Descriptions: Core Recursive Logic
+
+A. convertFromX12Xsd(xml x12xsd)
+    - Purpose: Core parser for a standalone transaction XSD (e.g., 850, 810).
+    - Logic:
+        1.  Finds the first <xs:element> in the XML, assuming it's the root.
+        2.  Validates that the root element's name starts with "X12_". If not, it returns an error.
+        3.  Initializes a new edi:EdiSchema record, setting the default delimiters.
+        4.  Calls convertSegmentGroup on the root XML element to begin recursively parsing the entire hierarchy.
+        5.  Returns the populated edi:EdiSchema.
+
+B. convertFromX12WithHeaders(string inPath)
+    - Purpose: Core parser for an interchange-level schema.
+    - Logic:
+        1.  Constructs a path to the root file: inPath + "/Interchange.xsd".
+        2.  Reads this file as the root XML.
+        3.  Performs the same validation (root name starts with "X12_") and initialization as the function above.
+        4.  Calls convertSegmentGroup on the root, passing the inPath directory so it can find included files.
+
+C. convertSegmentGroup(...)
+    - Purpose: The main recursive engine of the converter. It parses an <xs:element> that represents a segment group or loop (e.g., Loop_N1).
+    - Logic:
+        1.  Finds all child elements within the group's <xs:complexType>/<xs:sequence>.
+        2.  Iterates through each child element and checks its ref attribute:
+            - If ref starts with "X12_": This is an *external schema reference* (e.g., an Interchange.xsd including an X12_850.xsd). 
+                It calls readInnerX12xsd to load this new file, then recursively calls convertSegmentGroup on *that file's* root element.
+            - If ref starts with "Loop_": This is a *nested segment group*. It calls getUnitElement to find the definition 
+                of this loop within the current XSD, then recursively calls convertSegmentGroup on *that element*.
+            - Else: This is a standard segment (e.g., ST, BEG, N1).
+                1.  It checks if this segment (by ref name) already exists in the schema's segmentDefinitions map.
+                2.  If not, it calls convertSegment to parse and add it to the map.
+                3.  It creates a simple edi:EdiUnitRef (a pointer) and adds it to the current group's segments array, 
+                    capturing its minOccurances and maxOccurances.
+        3.  Returns the fully populated edi:EdiSegGroupSchema for this loop.
+
+Function Descriptions: Field-Level Parsing
+
+A. convertSegment(...)
+    - Purpose: Parses a single segment definition (e.g., N1, PER) from the XSD.
+    - Logic:
+        1.  Finds the segment's definition using getUnitElement.
+        2.  Initializes a new edi:EdiSegSchema, splitting the segmentName (e.g., N1_Name) into its code ("N1") and tag ("Name").
+        3.  Iterates through all child elements (<xs:element>), which represent the *fields* (e.g., N101, N102).
+        4.  For each field:
+            - required: Sets to true if minOccurs is not "0".
+            - required (Override): Immediately sets required = false if the field's ID is found in the conditionalFeildsMap.
+            - dataType: Looks for a specific X12 annotation path (<xs:annotation>/<xs:appinfo>/<x12:STD_Info>.DataType).
+            - If DataType is found, it's a simple field. It calls getDataType to map the X12 type (e.g., "AN") to a Ballerina EDI type (e.g., edi:STRING).
+            - If DataType is *not* found, it assumes the field is a *composite* and calls convertCompositeField.
+        5.  Returns the complete edi:EdiSegSchema, which is then added to the main segmentDefinitions map.
+
+B. convertCompositeField(...)
+    - Purpose: Parses a composite field (a field made of sub-fields).
+    - Logic:
+        1.  Sets the parent field's dataType = edi:COMPOSITE.
+        2.  Iterates through the child elements (<xs:element>), which represent the *components* (e.g., C00101, C00102).
+        3.  For each component, it determines its tag, required status (also checking conditionalFeildsMap), and dataType (which are usually simple types).
+        4.  Adds the component definition to the parent field's components array.
+
+Function Descriptions: Utility Helpers
+
+A. loadConditionalFieldsMap(string segdetlPath)
+    - Purpose: Reads the optional CSV file to populate the conditionalFeildsMap.
+    - Logic: If the file exists, it reads it as a CSV stream. It iterates every row. If row[3] (the 4th column) is "C" (for "Conditional"), it adds the segment/field ID (e.g., N101 from row[0] + row[1]) to the map.
+
+B. getDataType(string dataTypeString)
+    - Purpose: Translates X12 data types into Ballerina edi types.
+    - Logic: A simple match statement:
+        - "ID" | "AN" | "DT" | "TM" | "R" -> edi:STRING
+        - "N" | "N0" | "N2" -> edi:FLOAT
+        - "N1" -> edi:INT
+        - Logs a warning and defaults to edi:STRING for unknown types.
+
+C. getBalCompatibleName(string rawName)
+    - Purpose: Sanitizes legacy X12 names (which can contain / or start with numbers) into valid Ballerina identifiers.
+    - Logic:
+        1.  Replaces all non-alphanumeric characters with _.
+        2.  If the result does not start with a letter, it prefixes it with A_.
+
+D. readInnerX12xsd(xml x12xsd, string dirPath)
+    - Purpose: Loads an externally referenced XSD (e.g., an 850 schema included by an Interchange schema).
+    - Logic: Finds the <xs:include> tag, extracts its schemaLocation attribute (e.g., "850.xsd"), and reads that file from the dirPath.
+
+E. getUnitElement(string name, xml x12xsd)
+    - Purpose: Finds the definition of a segment or loop (e.g., Loop_N1) within the current XSD file.
+    - Logic: Iterates all top-level <xs:element> tags in the x12xsd and returns the one whose name attribute matches.
+
+F. validateAndGetRootEelement(xml xsdFileContent)
+    - Purpose: A simple helper to get the first <xs:element> from an XML file and ensure it has a name.
