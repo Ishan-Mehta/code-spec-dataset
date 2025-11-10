@@ -1,0 +1,53 @@
+Natural Date Entry Program Specification (DATE-TEST.NSP)
+
+Purpose:
+The DATE-TEST program serves as a "driver" or "harness" for a "green-screen" (mainframe terminal) application. Its primary function is to present an input field for a date and link it to a separate, interactive calendar helproutine (CALEND10). After the user selects a date, this program displays the component parts of that date.
+
+Language:
+Natural (4GL) by Software AG. This is a high-level language primarily used in mainframe environments.
+
+Key Features:
+* **Minimal UI:** Demonstrates a minimal "green-screen" user interface using the `INPUT` statement, which halts execution and waits for user interaction.
+* **Helroutine Linking:** Links a Program Function (PF) key (PF1) to a separate, modular help program.
+* **Memory Mapping:** Uses the `REDEFINE` statement, a classic mainframe technique, to create a zero-cost alias for a memory location. This allows it to automatically parse a numeric date into its constituent parts (year, month, day) without any string manipulation or mathematical computation.
+
+---
+
+### Data Definitions (DEFINE DATA LOCAL)
+
+The program defines a single local data structure in its `DEFINE DATA LOCAL` block.
+
+1.  **#DATE-N (N8):**
+    * An 8-byte numeric field. This variable holds the complete date in `YYYYMMDD` format (e.g., `20251111`).
+
+2.  **REDEFINE #DATE-N:**
+    * This block creates a "mask" or "view" that overlays the same 8 bytes of memory occupied by `#DATE-N`. This is not a data-copy; it is a direct alias.
+    * **#YYP (N4):** An alias for the *first 4 bytes* of `#DATE-N` (the Year).
+    * **#MMP (N2):** An alias for the *middle 2 bytes* of `#DATE-N` (the Month).
+    * **#DDP (N2):** An alias for the *last 2 bytes* of `#DATE-N` (the Day).
+
+---
+
+### Processing Flow (Main Logic)
+
+The program execution is a simple sequence of screen interactions.
+
+1.  **Key Binding (`SET KEY PF1=HELP`):**
+    * This command maps the physical `PF1` key on the terminal keyboard to the `HELP` function. When the user is in the `INPUT` screen, pressing `PF1` will trigger the helproutine defined for the active field.
+
+2.  **Screen Display (`INPUT (AD=M)`):**
+    * This is the primary command for drawing the user screen and waiting for input. This statement halts all program execution until the user provides input (e.g., presses ENTER or a PF key).
+    * `(AD=M)`: A control parameter. `AD` stands for "Attribute Definition," and `M` means "Modify," indicating that fields displayed will be editable.
+    * `5/10 '...'`: A formatting string that prints the text label at screen position Row 5, Column 10.
+    * `#DATE-N(EM=99999999 HE='CALEND10')`: This defines the input field itself.
+        * `EM=99999999`: An "Edit Mask" that restricts input to 8 digits.
+        * `HE='CALEND10'`: This is the critical link. It specifies that if the user requests `HELP` (by pressing `PF1`), the program must call the helproutine named `CALEND10`.
+
+3.  **Post-Input Processing (`IF #DATE-N NE 0 ...`):**
+    * This logic executes *after* the user finishes the `INPUT` (e.g., by pressing `ENTER`).
+    * It checks if the user entered a date (`#DATE-N NE 0`, meaning "Not Equal to Zero").
+    * `WRITE 5/10 ...`: If a date was entered, it uses the `REDEFINE` variables (`#YYP`, `#MMP`, `#DDP`) to print the parsed year, month, and day back to the screen.
+    * If no date was entered, it prints a corresponding message.
+
+4.  **Termination (`END`):**
+    * The program ends.

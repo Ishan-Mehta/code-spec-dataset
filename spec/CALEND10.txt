@@ -1,0 +1,85 @@
+Natural Calendar Helproutine Specification (CALEND10.NSH)
+
+Purpose:
+The CALEND10 helproutine is a modular, interactive calendar widget designed for legacy "green-screen" terminal applications. It is called by a main program (like DATE-TEST) to provide a user-friendly way to select a date. It displays a monthly calendar and allows the user to navigate between months and years using Program Function (PF) keys, and to select a day by placing their cursor on it.
+
+Language:
+Natural (4GL) by Software AG.
+
+Key Features:
+* **Modular Design:** Encapsulated as a `HELPROUTINE`, allowing it to be called from any program without tight coupling.
+* **Full-Screen Interactive UI:** Creates a pop-up style calendar directly on the terminal screen.
+* **Stateful Interaction Loop:** Uses `REINPUT` to create a loop, allowing the user to navigate months/years repeatedly before making a final selection.
+* **PF Key Navigation:** Uses `SET KEY` and the `*PF-NAME` system variable to handle user navigation.
+* **Cursor-Based Selection:** Uses the `*CURS-LINE` and `*CURS-COL` system variables to detect which day the user selected with their cursor.
+* **Dynamic Date Logic:** Includes logic to calculate the first day of any month and to correctly handle leap years.
+* **Array Redefinition:** A key feature is the `REDEFINE` of a 2D array (`#WEEK`) into a 1D array (`#WEEK-STRING`) to allow for efficient, non-iterative data-block moves.
+
+---
+
+### Data Definitions
+
+#### 1. Parameter Data (`DEFINE DATA PARAMETER`)
+This block defines the data passed *between* this helproutine and its calling program.
+* **#DATE-N (N8):** The primary I/O variable.
+    * **On Input:** It receives the current date (if any) from the caller.
+    * **On Output:** It returns the full `YYYYMMDD` date selected by the user.
+* **REDEFINE #DATE-N ... (#YYP, #MMP, #DDP):**
+    * This allows the helproutine to read the pre-parsed Year, Month, and Day passed in by the caller, which it uses to set its initial display.
+
+#### 2. Local Data (`DEFINE DATA LOCAL`)
+These variables are internal to the helproutine.
+* **#WEEK (N2/1:6,1:7):** A 2-dimensional array (6 rows, 7 columns) representing the visual grid of the calendar.
+* **REDEFINE #WEEK ... #WEEK-STRING (N2/1:42):**
+    * A classic legacy technique. This flattens the 6x7 grid into a single 42-element array. This allows the program to "paste" the days of the month into the grid using a simple linear move, rather than complex 2D array math.
+* **#DAYS-IN-MONTH (N2/1:12):** A constant array holding the number of days in each month (non-leap year).
+* **#MONTH-OF-DAYS (N2/1:31):** A constant array holding the numbers `1, 2, 3, ... 31`. This is used as the source for populating the calendar grid.
+* **#MONTH-TEXT (A10/1:12):** A constant array holding the string names of the months (e.g., 'JANUARY').
+* **#START (N4):** Stores the calculated starting day of the week (1=Sun, 7=Sat) for the current month.
+* **#END (N4):** Stores the calculated number of days in the current month (accounts for leap years).
+* **#DUMMY (P5), #REM (P5):** Temporary variables used exclusively for leap year mathematical calculations.
+
+---
+
+### Processing Flow (Main Logic)
+
+1.  **Initialization:**
+    * `SET KEY ...`: Binds PF keys to navigation functions (`<MON`, `>MON`, `<YEAR`, `>YEAR`) and the selection function (`PICK`).
+    * `IF #YYP = 0 ...`: Checks if a year/month was passed in from the caller. If not, it uses the system variable `*DATX` (current system date) to populate the starting year and month.
+
+2.  **`PERFORM MONTH-TO-SCREEN`:**
+    * Calls the main subroutine to build the calendar data.
+
+3.  **`DEFINE SUBROUTINE MONTH-TO-SCREEN`:**
+    * This is the core logic engine of the calendar.
+    * **Calculate Header:** `COMPRESS` is used to create the display string (e.g., "NOVEMBER 2025").
+    * **Calculate Start Day:** Determines which day of the week the 1st of the month falls on.
+        1.  It constructs a date string for the 1st of the month (e.g., "11012025").
+        2.  `MOVE EDITED #DATE-A TO #DATE (EM=MMDDYYYY)` converts this string to an internal Date format.
+        3.  `MOVE EDITED #DATE (EM=O) TO #A` uses the "O" edit mask to convert the date into its day-of-week number (1-7).
+        4.  This number is stored in `#START`.
+    * **Calculate End Day:** It pulls the default number of days from `#DAYS-IN-MONTH`.
+    * **Leap Year Fix:** It runs a `REPEAT` block to check for leap years *only if* the month is February (`#MMP NE 2`).
+        1.  It checks `Year % 400 == 0`. If so, it adds 1 to `#END` and escapes.
+        2.  It checks `Year % 100 == 0`. If so, it is *not* a leap year and escapes.
+        3.  It checks `Year % 4 == 0`. If so, it adds 1 to `#END` and escapes.
+    * **Populate Grid:**
+        1.  `RESET #WEEK-STRING (*)`: Clears the entire 42-element 1D array, filling it with zeros. This erases the previous month's data.
+        2.  `MOVE #MONTH-OF-DAYS (1:#END) TO #WEEK-STRING (#START:#START+#END-MINUS-ONE)`: This is the key operation. It performs an array "slice" and "paste." It takes the numbers from 1 to `#END` (e.g., 1-31) from the constant array and moves them as a single block into the `#WEEK-STRING` array, starting at the offset calculated in `#START`.
+
+4.  **Main Interaction Loop (`INPUT (IP=OFF AD=M ZP=OFF)`):**
+    * This command displays the calendar grid (`#WEEK (1,*)`, etc.) and the month/year header. The parameters `(IP=OFF, ZP=OFF)` suppress the default input prompt and prevent "0" from being printed in empty day slots.
+    * It then *waits* for the user to press any key.
+
+5.  **PF Key Handling (Navigation):**
+    * `IF *PF-NAME = '>MON' ...`: A series of `IF` blocks check the `*PF-NAME` system variable.
+    * If a navigation key is pressed, it adjusts the `#MMP` or `#YYP` variables, performs boundary checks (e.g., `IF #MMP GT 12 ...`), and then calls `PERFORM MONTH-TO-SCREEN` again.
+    * `REINPUT FULL ' '`: This command redraws the *entire* screen with the new calendar data, effectively looping the user back to the `INPUT` statement.
+
+6.  **PF Key Handling (Selection):**
+    * `IF *PF-NAME = 'PICK' OR *PF-KEY = 'ENTR'`: Checks if the user pressed the "PICK" key (PF2) or the Enter key.
+    * `COMPUTE #WEEK-LINE = *CURS-LINE - 1`: Converts the 1-based screen row (`*CURS-LINE`) to the 1-based array row index. (e.g., Screen row 2 is array row 1).
+    * `COMPUTE #WEEK-DAY = ((*CURS-COL - 2) / 4 ) + 1`: Translates the screen column (`*CURS-COL`) into the 1-7 day index. The math accounts for the column offset (starts at 2) and the spacing of each day (4 characters wide).
+    * `MOVE #WEEK (#WEEK-LINE,#WEEK-DAY) TO #DDP`: It grabs the day number from the 2D array at the calculated coordinates and stores it in the `#DDP` parameter variable.
+    * `IF #DDP = 0 ...`: Checks if the user clicked on an empty part of the grid (which would still be 0) and issues an error, forcing a `REINPUT`.
+    * `ESCAPE ROUTINE`: This command terminates the helproutine and returns control to the calling program (`DATE-TEST`), which now has the selected date in its `#DATE-N` variable.
