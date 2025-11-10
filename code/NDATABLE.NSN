@@ -1,0 +1,589 @@
+* NDATABLE...
+************************************************************************
+*
+*  Build table mapping fields defined in a Natural Data Area
+*  (LDA, GDA or PDA) in parameter area.
+*
+*   Author : Kevin Thane
+*  Created : 04 Feb 1999
+*    Email : thanek@rba.gov.au  [W]
+*            kdth@bigpond.com   [H]
+*
+*     Note : the field #S-FILL5 is set to (A17) for Natural version 3;
+*            if you are still on V2.x you'll need to change this to
+*            to (A13) - see below, about 70 lines down
+*
+*   Update : 20 Aug - cater for (1:V) arrays; allow for provision
+*            of AIV called +V (I4) to map for any number of occurrences
+*
+*   Update : 20 Jul - handle filler (nX) fields
+*
+*   Update : 20 Dec - handle unicode (U) fields
+*                        - handle C* fields
+*
+************************************************************************
+*
+DEFINE DATA
+*
+PARAMETER
+1 #P-LIBRARY                   (A8)
+1 #P-MEMBER                    (A8)
+1 #P-FIELD-COUNT               (I2)
+1 #FIELD-TABLE
+  2 #FIELDS                      (1:500)
+    3 #FLD-NAME                    (A32)
+    3 #FLD-LEVEL                   (N1)
+    3 #FLD-TYPE                    (A1)
+    3 #FLD-LTH                     (I4)    /*  ext'd
+    3 #FLD-DEC-PLACES              (N1)
+    3 #FLD-OCC                     (I2)
+    3 #FLD-START-BYTE              (I4)    /*  extended
+    3 #FLD-END-BYTE                (I4)    /*  extended
+    3 #FLD-REDEF                   (L)
+1 #P-NDA-SIZE                  (I4)    /*  extended
+1 #P-RETURN-CODE               (N1)
+*
+INDEPENDENT
+1 +V                           (I4)
+1 +DYNAMLTH                    (I4)
+1 +NDA-INTERNAL-FMT            (A1)
+*
+LOCAL
+*
+1 NAT-SOURCE VIEW OF SYSTEM-FUSER
+  2 SRCID
+  2 REDEFINE SRCID
+    3 SRCID-LIB                  (A8)
+    3 SRCID-PGM                  (A8)
+    3 SRCID-SEQ                  (I2)
+  2 C*SRCTX
+  2 SRCTX          (1:60)
+  2 REDEFINE SRCTX
+    3 #S-LINE      (1:60)
+      4 FILLER                      2X      /*  1 - 2
+      4 #S-BYTE3                   (A1)     /*  3
+      4 FILLER                      3X      /*  4 - 6
+      4 #S-BYTE7                   (A1)     /*  7
+      4 #S-FILL2                   (A11)    /*  8 - 18
+      4 #S-TYPE                    (A1)     /* 19
+      4 #S-LTH                     (N4)     /* 20 - 23
+      4 REDEFINE #S-LTH
+        5 #S-DIGITS                  (N2)
+        5 #S-LTH-DP                  (A1)
+        5 #S-DPS                     (N1)
+      4 #S-BYTE24                  (A1)     /* 24
+      4 #S-LEVEL                   (A1)     /* 25
+      4 REDEFINE #S-LEVEL
+        5 #S-LEVEL-N                 (N1)
+      4 #S-FIELD                   (A32)    /* 26 - 57
+      4 #S-OCCURRENCES             (A20)    /* 58 - 77
+        4 REDEFINE #S-OCCURRENCES
+          5 #S-OCC-BYTE1             (A1)
+          5 #S-OCC-2-20              (A19)
+        4 REDEFINE #S-OCCURRENCES
+          5 #S-FILL3                 (A1)
+          5 #S-OCC-BYTE2             (A1)
+          5 #S-OCC-3-10              (A8)
+        4 REDEFINE #S-OCCURRENCES
+          5 #S-CONST-LEADER          (A5)
+          5 #S-CONST-VALUE           (A15)
+*       4 #S-FILL5                 (A13)  /*  13 bytes for Nat V2
+        4 #S-FILL5                 (A17)  /*  17 for Natural V3
+  2 REDEFINE SRCTX
+    3 #S1-LINE      (1:60)
+*     4 #S1-FILL1                  (A6)     /*  1 - 6
+      4 FILLER                      6X      /*  1 - 6
+      4 #S1-BYTE7                  (A1)     /*  7
+      4 #S1-FILL2                  (A19)    /*  8 - 26
+      4 #S1-TYPE                   (A1)     /* 27
+      4 FILLER                      3X      /* 28 - 30
+      4 #S1-BYTES-31-37            (A7)     /* 31 - 37
+      4 REDEFINE #S1-BYTES-31-37
+        5 FILLER                      3X      /* 31 - 33
+        5 #S1-LTH                    (N4)     /* 34 - 37
+        5 REDEFINE #S1-LTH
+          6 #S1-DIGITS                 (N2)
+          6 #S1-LTH-DP                 (A1)
+          6 #S1-DPS                    (N1)
+      4 #S1-BYTE-38                (A1)     /* 38
+      4 #S1-BYTE-39                (A1)     /* 39
+      4 #S1-LEVEL                  (A1)     /* 40
+      4 REDEFINE #S1-LEVEL
+        5 #S1-LEVEL-N                (N1)
+      4 #S1-FIELD                  (A32)    /* 41 - 72
+      4 #S1-OCCURRENCES            (A20)    /* 73 - 92
+        4 REDEFINE #S1-OCCURRENCES
+          5 #S1-OCC-BYTE1            (A1)
+          5 #S1-OCC-2-20             (A19)
+        4 REDEFINE #S1-OCCURRENCES
+          5 #S1-FILL3                (A1)
+          5 #S1-OCC-BYTE2            (A1)
+          5 #S1-OCC-3-10             (A8)
+        4 REDEFINE #S1-OCCURRENCES
+          5 #S1-CONST-LEADER         (A5)
+          5 #S1-CONST-VALUE          (A15)
+      4 FILLER                       2X     /* 93 - 94
+*
+1 #FLD-SUB                     (I2)
+1 #FLD-COUNT                   (I2)
+1 #LTH                         (I4)
+1 #DPS                         (N1)
+1 #TYPE                        (A1)
+*
+1 #OCC-FROM-A                  (A20)
+1 #OCC-TO-A                    (A20)
+1 #OCC-FROM                    (I2)
+1 #OCC-TO                      (I2)
+*
+1 #I                           (I2)
+1 #J                           (I2)
+1 #K                           (I2)  /* sub for Const-Table
+1 #KK                          (I2)  /* sub for Const search
+*
+1 #NX-FLD-NAME                 (A6)
+1 REDEFINE #NX-FLD-NAME
+  2 #NX-FLD-LTH                  (N5)
+*
+1 #FENDPOS                     (I2/9)  /* end byte per level
+*
+1 #SRCID-FROM                  (A18)
+1 REDEFINE #SRCID-FROM
+  2 #SRCID-FM-L                  (A8)
+  2 #SRCID-FM-M                  (A8)
+  2 #SRCID-FM-S                  (B2)
+1 #SRCID-TO                    (A18)
+*
+1 #CONST-TABLE
+  2 #CONST-ID                    (A32/50)
+  2 #CONST-VAL                   (A20/50)
+*
+END-DEFINE
+*
+************************************************************************
+*
+FORMAT ZP=ON AD=L
+*
+MOVE #P-LIBRARY TO #SRCID-FM-L
+MOVE #P-MEMBER TO #SRCID-FM-M
+*
+MOVE 0 TO #P-RETURN-CODE
+          #P-NDA-SIZE
+*
+ASSIGN #SRCID-FM-S = H'FFFF'
+ASSIGN #SRCID-TO = #SRCID-FROM
+ASSIGN #SRCID-FM-S = H'0000'
+*
+* WRITE '....+....1....+....2....+....3....+....4....+....5' (TU)
+*        '...+....6....+....7....+....' (TU)
+*
+FIND NAT-SOURCE WITH SRCID = #SRCID-FROM THRU #SRCID-TO
+  IF NO RECORDS FOUND
+    MOVE 1 TO #P-RETURN-CODE
+    ESCAPE ROUTINE
+  END-NOREC
+  IF #S-BYTE3 (4) = '/'
+*   WRITE 'New format'
+    MOVE '1' TO +NDA-INTERNAL-FMT
+  ELSE
+    MOVE '0' TO +NDA-INTERNAL-FMT
+*   WRITE 'Old format'
+  END-IF
+END-FIND
+*
+READ NAT-SOURCE BY SRCID FROM #SRCID-FROM THRU #SRCID-TO
+* WRITE *ISN C*SRCTX
+  FOR #I 1 TO C*SRCTX
+*   IF +VERSION = '1'
+    IF +NDA-INTERNAL-FMT = '1'
+      PERFORM PROCESS-SOURCE-LINE-V1
+    ELSE
+      PERFORM PROCESS-SOURCE-LINE-V0
+    END-IF
+  END-FOR
+END-READ
+*
+MOVE #FLD-COUNT TO #P-FIELD-COUNT
+*
+FOR #FLD-SUB = #FLD-COUNT TO 1 STEP -1
+  IF #FLD-LTH (#FLD-SUB) = 0            /* must be a group item
+    PERFORM CALC-GROUP-LENGTH
+  END-IF
+END-FOR
+*
+PERFORM CALC-FIELD-POSITIONS
+*
+****************************************
+DEFINE SUBROUTINE PROCESS-SOURCE-LINE-V0
+****************************************
+*
+* WRITE SRCTX (#I) (EM=X(77) CD=NE)
+*   WRITE / #S-LINE (#I) (CD=YE)
+* WRITE 12X 'type =' #S-TYPE (#I) 'lth =' #S-LTH (#I)
+*           'redef2 =' #S-BYTE24 (#I) 'lev =' #S-LEVEL (#I)
+*
+IF #S-LEVEL (#I) = '1' THRU '9' AND #S-BYTE24 (#I) NE '*'
+*     WRITE SRCTX (#I) (EM=X(77))
+  ADD 1 TO #FLD-COUNT
+  MOVE #S-FIELD (#I) TO #FLD-NAME (#FLD-COUNT)
+  MOVE #S-LEVEL-N (#I) TO #FLD-LEVEL (#FLD-COUNT)
+  MOVE #S-TYPE (#I) TO #FLD-TYPE (#FLD-COUNT)
+  PERFORM CALC-FIELD-LENGTH
+  MOVE #LTH TO #FLD-LTH (#FLD-COUNT)
+  MOVE #DPS TO #FLD-DEC-PLACES (#FLD-COUNT)
+  PERFORM CALC-OCCURRENCES
+  PERFORM EXTRACT-CONSTANT
+  IF #S-BYTE24 (#I) = 'R'
+    MOVE TRUE TO #FLD-REDEF (#FLD-COUNT)
+  END-IF
+  IF #S-BYTE24 (#I) = 'C'
+    COMPRESS 'C*' #FLD-NAME (#FLD-COUNT)
+        INTO #FLD-NAME (#FLD-COUNT) LEAVING NO SPACE
+    IF #FLD-TYPE (#FLD-COUNT) = ' '
+      MOVE 'N' TO #FLD-TYPE (#FLD-COUNT)
+    END-IF
+    IF #FLD-LTH (#FLD-COUNT) = 0
+      MOVE  3  TO #FLD-LTH  (#FLD-COUNT)
+    END-IF
+  END-IF
+  IF #FLD-COUNT = 1
+    IF #FLD-LEVEL (#FLD-COUNT) NE 1
+      MOVE 2 TO #P-RETURN-CODE      /*  First field is not level 1
+      ESCAPE ROUTINE
+    END-IF
+  END-IF
+END-IF
+*
+END-SUBROUTINE
+*
+****************************************
+DEFINE SUBROUTINE PROCESS-SOURCE-LINE-V1
+****************************************
+*
+* WRITE SRCTX (#I) (EM=X(77) CD=NE)
+* WRITE / #S-LINE (#I) (CD=YE)
+*       / #S1-FILL2 (#I) (AD=U)
+*         'type =' #S1-TYPE (#I) 'lth =' #S1-LTH (#I)
+*         'lev =' #S1-LEVEL (#I)
+* ESCAPE ROUTINE
+*
+IF #S1-LEVEL (#I) = '1' THRU '9'  /* AND #S-BYTE24 (#I) NE '*'
+*   WRITE SRCTX (#I) (EM=X(77) CD=YE)
+*     / 5X 'type =' #S1-TYPE (#I) '  lth =' #S1-LTH (#I)
+*          'lev =' #S1-LEVEL (#I)
+  ADD 1 TO #FLD-COUNT
+  MOVE #S1-FIELD (#I) TO #FLD-NAME (#FLD-COUNT)
+  MOVE #S1-LEVEL-N (#I) TO #FLD-LEVEL (#FLD-COUNT)
+  MOVE #S1-TYPE (#I) TO #FLD-TYPE (#FLD-COUNT)
+  PERFORM CALC-FIELD-LENGTH
+  MOVE #LTH TO #FLD-LTH (#FLD-COUNT)
+  MOVE #DPS TO #FLD-DEC-PLACES (#FLD-COUNT)
+  PERFORM CALC-OCCURRENCES-V1
+* PERFORM EXTRACT-CONSTANT
+  IF #S1-BYTE-38 (#I) = 'R'
+    MOVE TRUE TO #FLD-REDEF (#FLD-COUNT)
+  END-IF
+  IF #FLD-COUNT = 1
+    IF #FLD-LEVEL (#FLD-COUNT) NE 1
+      MOVE 2 TO #P-RETURN-CODE      /*  First field is not level 1
+      ESCAPE ROUTINE
+    END-IF
+  END-IF
+END-IF
+*
+END-SUBROUTINE
+*
+***********************************
+DEFINE SUBROUTINE CALC-FIELD-LENGTH
+***********************************
+*
+IF +NDA-INTERNAL-FMT = '1'
+  IF #S1-BYTES-31-37 (#I) = 'DYNAMIC'
+    IF +DYNAMLTH > 1
+      MOVE +DYNAMLTH TO #LTH
+    ELSE
+      MOVE 1 TO #LTH
+    END-IF
+  ELSE
+    IF #S1-LTH-DP (#I) = '.'
+      COMPUTE #LTH = #S1-DIGITS (#I) + #S1-DPS (#I)
+      MOVE #S1-DPS (#I) TO #DPS
+    ELSE
+      MOVE #S1-LTH (#I) TO #LTH
+      RESET #DPS
+    END-IF
+  END-IF
+  MOVE #S1-TYPE (#I) TO #TYPE
+ELSE
+  IF #S-LTH-DP (#I) = '.'
+    COMPUTE #LTH = #S-DIGITS (#I) + #S-DPS (#I)
+    MOVE #S-DPS (#I) TO #DPS
+  ELSE
+    MOVE #S-LTH (#I) TO #LTH
+    RESET #DPS
+  END-IF
+  MOVE #S-TYPE (#I) TO #TYPE
+END-IF
+*
+* CIDE ON FIRST #S-TYPE (#I)
+DECIDE ON FIRST #TYPE
+  VALUE 'P'
+    COMPUTE #LTH = (#LTH + 1) / 2
+  VALUE 'L'
+    MOVE 1 TO #LTH
+  VALUE 'C'
+    MOVE 2 TO #LTH
+  VALUE 'D'
+    MOVE 4 TO #LTH
+  VALUE 'T'
+    MOVE 7 TO #LTH
+  VALUE 'U'
+    COMPUTE #LTH = #LTH * 2
+  VALUE ' '
+    IF #FLD-NAME (#FLD-COUNT) = MASK (N'X')
+    OR #FLD-NAME (#FLD-COUNT) = MASK (NN'X')
+    OR #FLD-NAME (#FLD-COUNT) = MASK (NNN'X')
+    OR #FLD-NAME (#FLD-COUNT) = MASK (NNNN'X')
+    OR #FLD-NAME (#FLD-COUNT) = MASK (NNNNN'X')
+      MOVE RIGHT #FLD-NAME (#FLD-COUNT) TO #NX-FLD-NAME
+      MOVE #NX-FLD-LTH TO #LTH
+    END-IF
+  NONE
+    IGNORE
+END-DECIDE
+*
+END-SUBROUTINE
+*
+**********************************
+DEFINE SUBROUTINE EXTRACT-CONSTANT
+**********************************
+IF #K GE 50
+  ESCAPE ROUTINE
+END-IF
+*
+IF #S-CONST-LEADER (#I) = 'CONST'
+  ADD 1 TO #K
+  MOVE #S-FIELD (#I) TO #CONST-ID (#K)
+  MOVE #S-CONST-VALUE (#I) TO #CONST-VAL (#K)
+  EXAMINE #CONST-VAL (#K) FOR '<' AND DELETE
+  EXAMINE #CONST-VAL (#K) FOR '>' AND DELETE
+* WRITE #CONST-ID (#K)
+*       #CONST-VAL (#K)
+END-IF
+*
+END-SUBROUTINE
+*
+***********************************
+DEFINE SUBROUTINE CALC-OCCURRENCES
+***********************************
+*
+MOVE 1 TO #FLD-OCC (#FLD-COUNT)
+IF #S-OCC-BYTE1 (#I) = '('
+  IF #S-OCC-BYTE2 (#I) = '/'
+    SEPARATE #S-OCC-3-10 (#I) INTO #OCC-TO-A IGNORE
+    COMPUTE #FLD-OCC (#FLD-COUNT) = VAL (#OCC-TO-A)
+  ELSE
+    IF #S-OCC-2-20 (#I) = SCAN ':'
+      SEPARATE #S-OCC-2-20 (#I) INTO #OCC-FROM-A #OCC-TO-A IGNORE
+              WITH DELIMITERS ':)'
+*     WRITE '=' #OCC-FROM-A '=' #OCC-TO-A
+      PERFORM DETERMINE-OCC-FROM-TO-VALUES
+      COMPUTE #FLD-OCC (#FLD-COUNT) = #OCC-TO - #OCC-FROM + 1
+    ELSE
+      IF #S-OCC-BYTE2 (#I) >= ' '
+*       WRITE '=' #S-OCC-2-20 (#I)
+        SEPARATE #S-OCC-2-20 (#I) INTO #OCC-TO-A IGNORE
+                WITH DELIMITERS '()'
+        PERFORM DETERMINE-OCC-TO-VALUE
+*       WRITE '=' #OCC-TO-A
+        COMPUTE #FLD-OCC (#FLD-COUNT) = #OCC-TO
+      END-IF
+    END-IF
+  END-IF
+END-IF
+*
+END-SUBROUTINE
+*
+*************************************
+DEFINE SUBROUTINE CALC-OCCURRENCES-V1
+*************************************
+*
+MOVE 1 TO #FLD-OCC (#FLD-COUNT)
+IF #S1-OCC-BYTE1 (#I) = '('
+  IF #S1-OCC-BYTE2 (#I) = '/'
+    SEPARATE #S1-OCC-3-10 (#I) INTO #OCC-TO-A IGNORE
+    COMPUTE #FLD-OCC (#FLD-COUNT) = VAL (#OCC-TO-A)
+  ELSE
+    IF #S1-OCC-2-20 (#I) = SCAN ':'
+      SEPARATE #S1-OCC-2-20 (#I) INTO #OCC-FROM-A #OCC-TO-A IGNORE
+              WITH DELIMITERS ':)'
+*     WRITE 11X '=' #OCC-FROM-A (CD=GR) '=' #OCC-TO-A (CD=GR)
+      PERFORM DETERMINE-OCC-FROM-TO-VALUES
+      COMPUTE #FLD-OCC (#FLD-COUNT) = #OCC-TO - #OCC-FROM + 1
+*     WRITE 14X '=' #FLD-OCC (#FLD-COUNT) (CD=GR)
+    ELSE
+      IF #S1-OCC-BYTE2 (#I) >= ' '
+*       WRITE '=' #S1-OCC-2-20 (#I)
+        SEPARATE #S1-OCC-2-20 (#I) INTO #OCC-TO-A IGNORE
+                WITH DELIMITERS '()'
+        PERFORM DETERMINE-OCC-TO-VALUE
+*       WRITE '=' #OCC-TO-A
+        COMPUTE #FLD-OCC (#FLD-COUNT) = #OCC-TO
+      END-IF
+    END-IF
+  END-IF
+END-IF
+*
+END-SUBROUTINE
+*
+***********************************
+DEFINE SUBROUTINE CALC-GROUP-LENGTH
+***********************************
+*
+RESET #LTH
+COMPUTE #J = #FLD-SUB + 1
+* WRITE 10X '@@@' #FLD-SUB
+FOR #I = #J TO #FLD-COUNT
+  IF #FLD-LEVEL(#I) LE #FLD-LEVEL(#FLD-SUB)
+    ESCAPE BOTTOM
+  END-IF
+  IF #FLD-LEVEL(#I) = #FLD-LEVEL(#FLD-SUB) + 1
+                      AND NOT #FLD-REDEF(#I)
+    COMPUTE #LTH = #LTH + #FLD-LTH (#I) * #FLD-OCC (#I)
+  END-IF
+END-FOR
+MOVE #LTH TO #FLD-LTH (#FLD-SUB)
+*
+END-SUBROUTINE
+*
+*
+**************************************
+DEFINE SUBROUTINE CALC-FIELD-POSITIONS
+**************************************
+*
+* RESET #FENDPOS (*)
+*
+FOR #FLD-SUB = 1 TO #FLD-COUNT
+  IF #FLD-SUB = 1
+    MOVE 1 TO #FLD-START-BYTE (1)
+    COMPUTE #FLD-END-BYTE (1)
+          = #FLD-LTH (1) * #FLD-OCC (1)
+  ELSE
+    IF #FLD-LEVEL (#FLD-SUB) = #FLD-LEVEL (#FLD-SUB - 1)
+      IF #FLD-REDEF (#FLD-SUB)
+*             AND NOT #FLD-REDEF (#FLD-SUB - 1)
+        COMPUTE #FLD-START-BYTE (#FLD-SUB)
+              = #FLD-START-BYTE (#FLD-SUB - 1)
+        COMPUTE #FLD-END-BYTE (#FLD-SUB)
+              = #FLD-START-BYTE (#FLD-SUB)
+              + #FLD-LTH (#FLD-SUB) * #FLD-OCC (#FLD-SUB) - 1
+      ELSE
+        COMPUTE #FLD-START-BYTE (#FLD-SUB)
+              = #FLD-END-BYTE (#FLD-SUB - 1) + 1
+        COMPUTE #FLD-END-BYTE (#FLD-SUB)
+              = #FLD-START-BYTE (#FLD-SUB)
+              + #FLD-LTH (#FLD-SUB) * #FLD-OCC (#FLD-SUB) - 1
+      END-IF
+    END-IF
+    IF #FLD-LEVEL (#FLD-SUB) > #FLD-LEVEL (#FLD-SUB - 1)
+      COMPUTE #FLD-START-BYTE (#FLD-SUB)
+            = #FLD-START-BYTE (#FLD-SUB - 1)
+      COMPUTE #FLD-END-BYTE (#FLD-SUB)
+            = #FLD-START-BYTE (#FLD-SUB)
+            + #FLD-LTH (#FLD-SUB) * #FLD-OCC (#FLD-SUB) - 1
+    END-IF
+    IF #FLD-LEVEL (#FLD-SUB) < #FLD-LEVEL (#FLD-SUB - 1)
+      FOR #J = #FLD-SUB 2 STEP -1
+        COMPUTE #I = #J - 1
+        IF #FLD-LEVEL(#I) = #FLD-LEVEL(#FLD-SUB)
+*         IF #FLD-REDEF(#FLD-SUB)
+          AND NOT #FLD-REDEF(#I)
+            ESCAPE BOTTOM
+*         END-IF
+        END-IF
+      END-FOR
+      IF #FLD-REDEF (#FLD-SUB)
+              AND NOT #FLD-REDEF (#I)
+        COMPUTE #FLD-START-BYTE (#FLD-SUB)
+              = #FLD-START-BYTE (#I)
+        COMPUTE #FLD-END-BYTE (#FLD-SUB)
+              = #FLD-START-BYTE (#FLD-SUB)
+              + #FLD-LTH (#FLD-SUB) * #FLD-OCC (#FLD-SUB) - 1
+      ELSE
+        COMPUTE #FLD-START-BYTE (#FLD-SUB)
+              = #FLD-END-BYTE (#I) + 1
+        COMPUTE #FLD-END-BYTE (#FLD-SUB)
+              = #FLD-START-BYTE (#FLD-SUB)
+              + #FLD-LTH (#FLD-SUB) * #FLD-OCC (#FLD-SUB) - 1
+      END-IF
+    END-IF
+  END-IF
+*
+  IF #FLD-LEVEL (#FLD-SUB) = 1 AND NOT #FLD-REDEF (#FLD-SUB)
+*   ADD #FLD-END-BYTE (#FLD-SUB) TO #P-NDA-SIZE
+    MOVE #FLD-END-BYTE (#FLD-SUB) TO #P-NDA-SIZE
+  END-IF
+*
+END-FOR
+*
+END-SUBROUTINE
+*
+**********************************************
+DEFINE SUBROUTINE DETERMINE-OCC-FROM-TO-VALUES
+**********************************************
+*
+*     handle array definitions in form (M:N)
+*
+IF #OCC-FROM-A IS (N5)                      /*  ie M is numeric
+  COMPUTE #OCC-FROM = VAL (#OCC-FROM-A)
+ELSE
+  MOVE 1 TO #OCC-FROM
+  EXAMINE #CONST-ID (*) FOR #OCC-FROM-A GIVING INDEX IN #KK
+  IF #KK > 0                               /*  M is a const value
+*    WRITE 'Occ-From... ' '=' #KK #CONST-ID (#KK) #CONST-VAL (#KK)
+    COMPUTE #OCC-FROM = VAL (#CONST-VAL (#KK))
+  END-IF
+END-IF
+*
+IF #OCC-TO-A IS (N5)                        /*  ie N is numeric
+  COMPUTE #OCC-TO   = VAL (#OCC-TO-A)
+ELSE
+  MOVE #OCC-FROM TO #OCC-TO
+  IF #OCC-TO-A = 'V'                       /*  N is V in (1:V) form
+    IF +V > 0
+      MOVE +V TO #OCC-TO
+    END-IF
+  ELSE
+    EXAMINE #CONST-ID (*) FOR #OCC-TO-A GIVING INDEX IN #KK
+    IF #KK > 0                             /*  N is a const value
+*      WRITE '  Occ-To... ' '=' #KK #CONST-ID (#KK) #CONST-VAL (#KK)
+      IF #CONST-VAL (#KK) IS (N5)
+        COMPUTE #OCC-TO = VAL (#CONST-VAL (#KK))
+      ELSE
+        MOVE 3 TO #P-RETURN-CODE
+        MOVE 1 TO #OCC-TO
+      END-IF
+    END-IF
+  END-IF
+END-IF
+*
+END-SUBROUTINE
+*
+****************************************
+DEFINE SUBROUTINE DETERMINE-OCC-TO-VALUE
+****************************************
+*
+IF #OCC-TO-A IS (N5)
+  COMPUTE #OCC-TO   = VAL (#OCC-TO-A)
+ELSE
+  EXAMINE #CONST-ID (*) FOR #OCC-TO-A GIVING INDEX IN #KK
+  IF #KK > 0
+    COMPUTE #OCC-TO = VAL (#CONST-VAL (#KK))
+  END-IF
+END-IF
+COMPUTE #FLD-OCC (#FLD-COUNT) = #OCC-TO
+*
+END-SUBROUTINE
+*
+************************************************************************
+*
+END

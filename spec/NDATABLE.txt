@@ -1,0 +1,104 @@
+Natural Data Area (NDA) Table Parser Specification (NDATABLE.NSN)
+
+Purpose: NDATABLE is a specialized Natural subprogram designed to dynamically parse the raw source code of Natural Data Areas 
+(Global, Local, or Parameter Data Areas). It accesses the Natural system file directly to read the object's source, 
+interpreting standard Natural syntax for field definitions, data types, memory layout (redefines), and array structures.
+
+Its primary use case is to provide developer utilities (like data browsers or documentation generators) with a structured, 
+runtime-accessible "map" of a Data Area's memory layout, which standard Natural does not provide an easy API for.
+
+Language: Natural (4GL) by Software AG.
+
+Key Features: 
+- System File Direct Access: Bypasses standard APIs to read raw source code records directly from the SYSTEM-FUSER database file. 
+- Dual-Version Parsing Engine: Contains distinct logic branches (PROCESS-SOURCE-LINE-V0 and V1) to handle two different
+    historical versions of Natural's internal source code storage format, auto-detected at runtime. 
+- Binary Overlay Parsing: Uses the REDEFINE technique to overlay structured "masks" onto raw text lines to extract
+    metadata (Level, Name, Length, Type) without expensive string manipulation. 
+- Complex Memory Mapping: Features an intricate algorithm to calculate the exact start and end byte offsets of every field, 
+    correctly handling nested groups, REDEFINE blocks, and varying data type physical sizes. 
+- Dynamic & Symbolic Array Handling: Capable of resolving array bounds defined by named constants (e.g., (1:#MAX)) or 
+    runtime variables (e.g., (1:V) using AIVs).
+
+Data Definitions:
+
+1. Parameters (Public Interface):
+    - #P-LIBRARY (A8) / #P-MEMBER (A8): [Input] Target library and object name to parse.
+    - #FIELD-TABLE (Group Array 1:500): [Output] The resulting schema map. Fixed at 500 entries due to legacy static memory constraints.
+        - #FLD-NAME (A32): Name of the variable.
+        - #FLD-LEVEL (N1): Hierarchy level (1 for top-level, 2+ for children).
+        - #FLD-TYPE (A1): Natural data format code (A=Alpha, N=Numeric, P=Packed, etc.).
+        - #FLD-LTH (I4): Physical byte length of one occurrence.
+        - #FLD-OCC (I2): Number of array occurrences (1 if scalar).
+        - #FLD-START-BYTE / #FLD-END-BYTE (I4): Calculated memory offsets relative to the start of the data area.
+        - #FLD-REDEF (L): Boolean flag indicating if this field redefines previous memory.
+    - #P-NDA-SIZE (I4): [Output] Total calculated byte size of the Data Area.
+
+2. Application Independent Variables (AIVs):
+    - +V (I4): A global communication variable used to pass a runtime size for dynamic arrays defined with the 'V' symbol (e.g., `(1:V)`).
+    - +DYNAMLTH (I4): Used to set a specific length for fields defined as `DYNAMIC`.
+
+3. Local Data & Parsing Masks:
+    - NAT-SOURCE: A `VIEW` of the `SYSTEM-FUSER` file, enabling read access to Natural objects.
+    - SRCTX (Source Text): The raw 60-byte source line read from the database.
+    - REDEFINE #S-LINE (Version 0 Mask): Legacy overlay to extract Type (byte 19), Length (20-23), Level (byte 25), and Name (26-57).
+    - REDEFINE #S1-LINE (Version 1 Mask): Modern overlay to extract Type (byte 27), Length (34-37), Level (byte 40), and Name (41-72).
+
+
+Processing Flow:
+
+1. Initialization:
+    - Sets the input parameters (#P-LIBRARY, #P-MEMBER) as the start and end keys for the database read.
+
+2. Format Detection (FIND NAT-SOURCE):
+    - The program performs an initial, single `FIND` operation on the `SYSTEM-FUSER` file.
+    - It reads the 4th byte (`#S-BYTE3 (4)`) of the first record. If this byte is '/', it sets the `+NDA-INTERNAL-FMT` flag 
+        to '1' (V1 format). Otherwise, it sets it to '0' (V0 format).
+    - This determines which parsing logic will be used.
+
+3. Main Read Loop (READ NAT-SOURCE BY SRCID):
+    - The program loops through every line of the source code for the requested member.
+    - For each line, it calls either `PROCESS-SOURCE-LINE-V0` or `PROCESS-SOURCE-LINE-V1` based on the flag set in step 2.
+
+4. Subroutine: PROCESS-SOURCE-LINE-V0 / V1:
+    - These subroutines apply the correct `REDEFINE` mask (#S-LINE or #S1-LINE) to the raw data.
+    - They extract the field name, level, and type.
+    - They call helper subroutines `CALC-FIELD-LENGTH` and `CALC-OCCURRENCES` to parse the metadata.
+    - They check for `REDEFINE` flags (`#S-BYTE24 = 'R'`).
+    - They add this parsed data to the main `#FIELD-TABLE`.
+
+5. Subroutine: CALC-FIELD-LENGTH:
+    - This helper translates the "Format" (Type) into a byte length.
+    - It uses a `DECIDE ON FIRST` (like a `switch` statement) to handle type-specific lengths:
+        - 'P' (Packed): Length = (Length + 1) / 2
+        - 'L' (Logical): Length = 1
+        - 'D' (Date): Length = 4
+        - 'T' (Time): Length = 7
+        - 'U' (Unicode): Length = Length * 2
+    - It also handles `DYNAMIC` fields by checking the `+DYNAMLTH` variable.
+
+6. Subroutine: CALC-OCCURRENCES / CALC-OCCURRENCES-V1:
+    - This helper parses the array definition string (e.g., "(1:10)", "(1:V)", "(#MY-CONST:50)").
+    - It uses `SEPARATE` to split the string by ':' and ')'.
+    - It calls `DETERMINE-OCC-FROM-TO-VALUES` to resolve any constants or the `V` variable.
+    - It calculates the final number of occurrences and stores it in `#FLD-OCC`.
+
+7. Post-Processing: Calculate Group Lengths (FOR #FLD-SUB = #FLD-COUNT TO 1 STEP -1):
+    - After the main read, the program loops *backwards* through the field table.
+    - When it finds a group field (which has no length yet), it loops *forwards* from that point, summing the lengths of 
+        all its child fields until it finds a field of the same or lower level.
+    - This sum is then stored as the total length of the group.
+
+8. Post-Processing: Calculate Field Positions (CALC-FIELD-POSITIONS):
+    - This is the final and most complex step. The program loops *forwards* through the completed table.
+    - It calculates the `#FLD-START-BYTE` and `#FLD-END-BYTE` for every field based on the fields that came before it.
+    - It contains complex logic to handle all possible states:
+        - If Level is same as previous: `START = PREVIOUS_END + 1`.
+        - If Level is greater (child): `START = PREVIOUS_START` (nested inside parent).
+        - If Level is less (end of group): It must loop backwards to find the *correct* sibling or uncle field to calculate its offset from.
+        - If REDEFINE is true: `START = START_BYTE of the field it redefines`.
+    - It also calculates the total size of the entire data area (`#P-NDA-SIZE`) by tracking the end byte of the top-level (Level 1) fields.
+
+9. Termination:
+    - The subroutine ends, and control returns to the calling program, which now has the fully populated 
+        `#FIELD-TABLE` and `#P-NDA-SIZE` variables.

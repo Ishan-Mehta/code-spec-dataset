@@ -1,0 +1,74 @@
+Adabas Field Definition Table (FDT) Lister Specification
+
+Purpose: This Natural program is a utility designed to retrieve and display the Field Definition Table (FDT) of a specified Adabas file. 
+    It interacts directly with the Adabas database using a low-level direct call mechanism to fetch raw schema information, 
+    parses the returned binary data, and presents it in a readable columnar report.
+
+Language: Natural (4GL) by Software AG.
+
+Key Features: 
+- Direct Adabas Calls: Uses the USR1043N subprogram to issue raw commands (specifically 'LF' - List FDT) directly to the database kernel, 
+    bypassing higher-level Natural data views. 
+- Manual Bit Parsing: Demonstrates a classic legacy technique for extracting boolean flags from a single byte of data by using 
+    repeated integer division and remainder checks, rather than modern bitwise operators. 
+- Hardware-Specific Logic: Includes conditional logic to handle different bit-ordering (endianness) between Mainframe and other hardware platforms when parsing flags. 
+- Batch and Online Support: Detects the running environment (DEVICE) to provide appropriate output formats (interactive screens vs. simple reports). 
+- Range Processing: supports listing a single file or a range of files (1-255) using a wildcard '' input.
+
+Data Definitions (DEFINE DATA LOCAL):
+
+1. Control Block and Buffers (Standard Adabas Interface):
+    - #LF (Group): A predefined structure mimicking the Adabas Control Block (CB).
+        - CB-CMD (A2): Hardcoded to 'LF' (List FDT command).
+        - CB-DBID / CB-FNR: Standard fields to specify which Database and File to target.
+        - CB-RBL (B2): Record Buffer Length, set to 7408 bytes to accommodate large FDTs.
+    - #RB-LF (A1/7412): The raw Record Buffer where Adabas will return the FDT data.
+    - #FB-LF, #SB-LF, #VB-LF, #IB-LF: Other standard buffers (Format, Search, Value, ISN), 
+        mostly unused for this specific command but required for the call interface.
+
+2. Record Buffer Redefinition (Parsing Structure):
+    - REDEFINE #RB-LF: Overlays the raw byte array with a structured view to interpret the Adabas response.
+        - #NUM (I4): The first 4 bytes returned indicate the total number of fields in the file.
+        - #FLD (Array 1:926): An array representing each field entry in the FDT.
+            - #LVL (B1): Field Level number.
+            - #NAM (A2): Field Name (2 characters).
+            - #LEN (B1): Field Length (standard).
+            - #FMT (A1): Field Format (e.g., Alpha, Numeric, Packed).
+            - #DUH (B1): "Descriptor/Utility/Handling" byte. A packed byte containing various boolean flags 
+                (descriptor, unique, etc.) that requires manual parsing.
+
+3. Parsing Variables:
+    - #L, ##, #R: Temporary numeric variables used for the division-based bit extraction logic.
+    - Flag Variables (#D, #F, #M, #N, #E, #P, #S, #U): Boolean (Logical) variables used to store the extracted status of 
+        each field (Descriptor, Fixed, Multiple-Value, Null-Suppressed, Period-Group, Phonetic, Super-descriptor, Unique).
+
+
+Processing Flow:
+
+1. Main User Loop (REPEAT):
+    - The program enters an infinite loop to allow repeated queries until the user decides to quit.
+    - INPUT (AD=O IP=F): Displays the main screen asking for Database ID (DBID) and File Number.
+    - Validation Logic: Checks if the entered DBID and File Number are valid numbers. 
+        Handles the specialized '*' input to set a range from file 1 to 255.
+
+2. File Processing Loop (FOR #FILN = #FILB THRU #FILE):
+    - Iterates through the requested file(s).
+    - Adabas Call Setup: Populates the Control Block (#LF) with the current DBID and File Number.
+    - CALLNAT 'USR1043N': Executes the direct 'LF' command to Adabas.
+    - Error Handling: Checks #RC (Response Code).
+        - RC 148: Database not active/found.
+        - RC 17: File not found.
+        - Other non-zero RCs: Displays a generic error message and stops.
+
+3. FDT Parsing Loop (FOR #I = 1 #NUM):
+    - Iterates from 1 up to the number of fields returned (#NUM) by Adabas.
+    - Flag Extraction (The "Legacy" Highlight):
+        - It takes the #DUH byte (converted to a numeric ##) and uses a sequence of `DIVIDE 2 INTO ## GIVING ## REMAINDER #R`.
+        - The remainder (#R) of each division represents one bit (0 or 1).
+        - This is repeated 8 times to extract all 8 flags from the byte.
+        - *HARDWARE Check: The order of these divisions is reversed depending on if the system is a MAINFRAME or not, 
+            accounting for different standard bit arrangements on those architectures.
+
+4. Display Output:
+    - For each field processed in the loop, a DISPLAY statement prints a row in the report showing the 
+        field Level, Name, Format, Length, and all extracted flag statuses.
