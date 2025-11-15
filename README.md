@@ -44,3 +44,19 @@
 
 - **VersionInfo.f90**
   - Code: https://github.com/OpenFAST/openfast/blob/main/modules/version/src/VersionInfo.f90
+
+- **sorts_insertion_selections.pas**
+  - Code: https://github.com/antonsakhanovych/passort/tree/master
+
+- **CALEND10.NSH**
+  - Code: https://github.com/SoftwareAG/adabas-natural-code-samples/blob/main/Calendar%20routine%20similar%20to%20classic%20Web%20calendar/program.txt
+
+- **DATE-TEST.NSP**
+  - Code: https://github.com/SoftwareAG/adabas-natural-code-samples/blob/main/Calendar%20routine%20similar%20to%20classic%20Web%20calendar/program.txt
+
+- **FDT.NSP**
+  - Code: https://github.com/SoftwareAG/adabas-natural-code-samples/blob/main/Simple%20Basic%20Examples/FDT.NSP
+
+- **NDATABLE.NSN**
+  - Code: https://github.com/SoftwareAG/adabas-natural-code-samples/blob/be3575f6198b9d3700667d6f87fc3a4ac4a5d5bf/Map%20Natural%20Data%20Area/program.txt
+
